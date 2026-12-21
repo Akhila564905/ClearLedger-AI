@@ -1,0 +1,76 @@
+{
+  "test1_clean_text.pdf": {
+    "expected_method": "embedded_pdf_text",
+    "expected_vendor": "Alderbrook Grounds Care Ltd",
+    "expected_invoice_number": "AGC-2026-1001",
+    "expected_grand_total": "1008.00",
+    "expected_line_item_count": 2,
+    "expected_status": "CHECKS PASSED",
+    "expected_failed_checks": []
+  },
+  "test2_duplicate.pdf": {
+    "expected_method": "embedded_pdf_text",
+    "expected_vendor": "Greenleaf Parks Maintenance Ltd.",
+    "expected_invoice_number": "GPM-2026-0142",
+    "expected_grand_total": "1500.00",
+    "expected_line_item_count": 1,
+    "expected_status": "MANUAL REVIEW REQUIRED",
+    "expected_failed_checks": [
+      "CHECK_11_DUPLICATE"
+    ]
+  },
+  "test3_bad_arithmetic.pdf": {
+    "expected_method": "embedded_pdf_text",
+    "expected_vendor": "Stonebridge Waste Solutions Ltd",
+    "expected_invoice_number": "SWS-2026-224",
+    "expected_grand_total": "890.00",
+    "expected_line_item_count": 2,
+    "expected_status": "MANUAL REVIEW REQUIRED",
+    "expected_failed_checks": [
+      "CHECK_08_LINE_ITEM_MATH",
+      "CHECK_09_SUBTOTAL_MATH",
+      "CHECK_10_GRAND_TOTAL_MATH"
+    ]
+  },
+  "test4_missing_invoice_number.pdf": {
+    "expected_method": "embedded_pdf_text",
+    "expected_vendor": "Westgate Stationery Depot",
+    "expected_invoice_number": "",
+    "expected_grand_total": "504.00",
+    "expected_line_item_count": 2,
+    "expected_status": "MANUAL REVIEW REQUIRED",
+    "expected_failed_checks": [
+      "CHECK_02_INVOICE_NUMBER"
+    ]
+  },
+  "test5_scanned_invoice.pdf": {
+    "expected_method": "ocr_scanned_pdf_or_unavailable",
+    "expected_status": "MANUAL REVIEW REQUIRED",
+    "note": "No embedded text layer; triggers OCR fallback when Tesseract is installed."
+  },
+  "test6_messy_formatting.pdf": {
+    "expected_method": "embedded_pdf_text",
+    "expected_invoice_number": "RSW/2026-99A",
+    "expected_status": "MANUAL REVIEW REQUIRED",
+    "note": "Missing itemized tax line must leave grand total math as not_verified."
+  },
+  "test7_multi_item_tax.pdf": {
+    "expected_method": "embedded_pdf_text",
+    "expected_vendor": "Highland Civic Engineering Ltd",
+    "expected_invoice_number": "HCE-2026-7712",
+    "expected_grand_total": "2298.00",
+    "expected_line_item_count": 5,
+    "expected_status": "CHECKS PASSED",
+    "expected_failed_checks": []
+  },
+  "test8_bad_date_and_negative.pdf": {
+    "expected_method": "embedded_pdf_text",
+    "expected_vendor": "Redhill Facility Cleaners",
+    "expected_invoice_number": "RFC-2026-019",
+    "expected_status": "MANUAL REVIEW REQUIRED",
+    "expected_failed_checks": [
+      "CHECK_06_DATE_ORDER",
+      "CHECK_07_NEGATIVE_AMOUNTS"
+    ]
+  }
+}
