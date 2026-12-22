@@ -30,9 +30,6 @@ This SmartDocs hiring challenge (*"The Invoice That Almost Got Paid"*) explicitl
 | Tesseract OCR accuracy | Checked `pytesseract`, `packages.txt`, `PATH`, and common Windows paths — binary **not installed** locally. | Install Tesseract (`winget install --id UB-Mannheim.TesseractOCR`) or test on Streamlit Community Cloud to measure live OCR accuracy. |
 | Cloud deployment | Config files verified locally (`requirements.txt`, `packages.txt`, `.streamlit/config.toml`, `.gitignore`). | Push to GitHub, deploy to Streamlit Community Cloud, and test the live URL. |
 
-## AI Conversation History Requirement
-
-SmartDocs requests the AI conversation or a shareable transcript with the submission. I (Akula Akhila) will export/attach the actual Google Antigravity conversation transcript when submitting (note: an earlier conversation was unavailable during continuation, so the continuation transcript should be included honestly).
 
 ## Disclosure Summary
 
