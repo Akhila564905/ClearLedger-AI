@@ -1,4 +1,4 @@
-"""Invoice validation engine implementing all 12 required checks.
+"""Invoice validation engine implementing all 13 deterministic checks.
 
 Uses Python's ``Decimal`` for exact base-10 currency arithmetic with a clearly
 documented rounding tolerance (default: ``0.01`` currency units).
@@ -31,6 +31,11 @@ from src.status import determine_verification_status
 
 # Documented currency rounding tolerance (1 penny / 1 cent)
 DEFAULT_CURRENCY_TOLERANCE = Decimal("0.01")
+
+# Supported ISO-4217 currency codes for explicit currency validation
+SUPPORTED_CURRENCIES = {
+    "GBP", "USD", "EUR", "INR", "CAD", "AUD", "NZD", "CHF", "JPY", "SGD",
+}
 
 # Supported date formats for deterministic parsing (UK/DMY prioritized over MDY
 # because the business problem references a city council; ambiguous dates are
@@ -97,7 +102,7 @@ def validate_invoice(
     tolerance: Decimal = DEFAULT_CURRENCY_TOLERANCE,
     reviewed_by_clerk: bool = False,
 ) -> ValidationReport:
-    """Run all 12 validation checks and return a structured ``ValidationReport``."""
+    """Run all 13 validation checks and return a structured ``ValidationReport``."""
     issues: list[ValidationIssue] = []
     check_results: dict[str, str] = {}
     duplicate_matches: list[DuplicateMatch] = []
@@ -556,6 +561,38 @@ def validate_invoice(
                     f"matches grand total ({invoice.grand_total:.2f}) within ±{tolerance:.2f}."
                 ),
             )
+
+    # ------------------------------------------------------------------
+    # Check 13: Currency validity (blank -> not_verified, invalid -> failed)
+    # ------------------------------------------------------------------
+    clean_currency = currency.strip().upper()
+    if not clean_currency:
+        record(
+            "CHECK_13_CURRENCY",
+            "Currency code validity",
+            "warning",
+            CHECK_NOT_VERIFIED,
+            "Currency could not be detected. Confirm the invoice currency (e.g., GBP, USD, EUR, INR).",
+        )
+    elif clean_currency not in SUPPORTED_CURRENCIES:
+        record(
+            "CHECK_13_CURRENCY",
+            "Currency code validity",
+            "critical",
+            CHECK_FAILED,
+            (
+                f"Currency '{currency.strip()}' is not a recognized supported code. "
+                f"Expected one of: {', '.join(sorted(SUPPORTED_CURRENCIES))}."
+            ),
+        )
+    else:
+        record(
+            "CHECK_13_CURRENCY",
+            "Currency code validity",
+            "info",
+            CHECK_PASSED,
+            f"Currency code '{clean_currency}' is valid and supported.",
+        )
 
     # ------------------------------------------------------------------
     # Check 11: Possible duplicate invoice (sample SQLite register)

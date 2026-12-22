@@ -152,3 +152,16 @@ def test_negative_amounts_flagged(tmp_path: Path):
     report = validate_invoice(inv, _good_extraction(), _make_register(tmp_path))
     assert report.check_results["CHECK_07_NEGATIVE_AMOUNTS"] == CHECK_FAILED
     assert report.overall_status == STATUS_MANUAL_REVIEW
+
+
+def test_invalid_and_missing_currency_flagged(tmp_path: Path):
+    inv = _clean_invoice()
+    inv.currency = "XYZ"
+    report_invalid = validate_invoice(inv, _good_extraction(), _make_register(tmp_path))
+    assert report_invalid.check_results["CHECK_13_CURRENCY"] == CHECK_FAILED
+    assert report_invalid.overall_status == STATUS_MANUAL_REVIEW
+
+    inv.currency = ""
+    report_blank = validate_invoice(inv, _good_extraction(), _make_register(tmp_path))
+    assert report_blank.check_results["CHECK_13_CURRENCY"] == CHECK_NOT_VERIFIED
+    assert report_blank.overall_status == STATUS_MANUAL_REVIEW

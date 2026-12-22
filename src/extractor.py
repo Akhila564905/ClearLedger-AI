@@ -1,4 +1,4 @@
-"""Document text extraction layer for InvoiceGuard AI.
+"""Document text extraction layer for ClearLedger AI.
 
 Uses:
 - PyMuPDF (``fitz``) to extract embedded text from text-based PDFs.
@@ -37,9 +37,26 @@ MAX_PDF_PAGES = 15
 MIN_EMBEDDED_TEXT_CHARS = 40
 OCR_RENDER_DPI = 220
 
+__all__ = [
+    "ALLOWED_EXTENSIONS",
+    "MAX_FILE_SIZE_BYTES",
+    "MAX_PDF_PAGES",
+    "MIN_EMBEDDED_TEXT_CHARS",
+    "OCR_RENDER_DPI",
+    "check_tesseract_available",
+    "extract_text_from_document",
+    "find_tesseract_executable",
+    "render_document_preview",
+    "validate_uploaded_file",
+]
+
 
 def find_tesseract_executable() -> Optional[str]:
     """Locate the Tesseract OCR binary if installed on the system."""
+    env_cmd = os.environ.get("TESSERACT_CMD", "").strip()
+    if env_cmd and os.path.isfile(env_cmd):
+        return env_cmd
+
     on_path = shutil.which("tesseract")
     if on_path:
         return on_path
@@ -96,6 +113,25 @@ def validate_uploaded_file(filename: str, file_bytes: bytes) -> Optional[str]:
         size_mb = len(file_bytes) / (1024 * 1024)
         limit_mb = MAX_FILE_SIZE_BYTES / (1024 * 1024)
         return f"File is too large ({size_mb:.2f} MB). Maximum allowed size is {limit_mb:.0f} MB."
+
+    # Validate actual file content signatures (magic bytes) so renamed or
+    # corrupted files fail with an understandable message before parsing.
+    header = file_bytes[:1024]
+    if ext == ".pdf" and b"%PDF-" not in header:
+        return (
+            "This file is named as a PDF, but its contents do not look like a valid PDF document "
+            "(it may be corrupted or renamed)."
+        )
+    if ext == ".png" and not file_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return (
+            "This file is named as a PNG image, but its contents are not a valid PNG "
+            "(it may be corrupted or renamed)."
+        )
+    if ext in {".jpg", ".jpeg"} and not file_bytes.startswith(b"\xff\xd8\xff"):
+        return (
+            "This file is named as a JPEG image, but its contents are not a valid JPEG "
+            "(it may be corrupted or renamed)."
+        )
 
     return None
 

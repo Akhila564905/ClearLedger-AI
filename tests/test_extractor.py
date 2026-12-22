@@ -87,3 +87,60 @@ def test_render_document_preview_returns_png_bytes():
     assert preview[:8] == b"\x89PNG\r\n\x1a\n"
     # Corrupted file returns None gracefully
     assert render_document_preview("bad.pdf", b"not-a-pdf") is None
+
+
+def test_render_document_preview_import_regression():
+    """Regression test: ensure app.py can import render_document_preview from src.extractor."""
+    import importlib
+    import src.extractor as extractor_mod
+
+    assert hasattr(extractor_mod, "render_document_preview")
+    assert callable(extractor_mod.render_document_preview)
+    assert "render_document_preview" in extractor_mod.__all__
+
+    # Verify app module imports cleanly without ImportError
+    app_mod = importlib.import_module("app")
+    assert hasattr(app_mod, "main")
+
+
+def test_render_document_preview_image_and_oversized():
+    buf = io.BytesIO()
+    Image.new("RGB", (120, 80), color=(240, 244, 248)).save(buf, format="PNG")
+    preview = render_document_preview("scan.png", buf.getvalue())
+    assert preview is not None
+    assert preview[:8] == b"\x89PNG\r\n\x1a\n"
+    # Oversized file returns None safely
+    assert render_document_preview("big.pdf", b"%PDF-1.4" + b"0" * (MAX_FILE_SIZE_BYTES + 1)) is None
+
+
+def test_disguised_file_content_rejected():
+    res_pdf = extract_text_from_document("fake.pdf", b"plain text disguised as pdf")
+    assert not res_pdf.success
+    assert "corrupted" in res_pdf.error.lower() or "valid pdf" in res_pdf.error.lower()
+
+    res_png = extract_text_from_document("fake.png", b"plain text disguised as png")
+    assert not res_png.success
+    assert "corrupted" in res_png.error.lower() or "valid png" in res_png.error.lower()
+
+    res_jpg = extract_text_from_document("fake.jpg", b"plain text disguised as jpg")
+    assert not res_jpg.success
+    assert "corrupted" in res_jpg.error.lower() or "valid jpeg" in res_jpg.error.lower()
+
+
+def test_encrypted_pdf_handled_gracefully():
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "Secret invoice content")
+    encrypted_bytes = doc.tobytes(
+        encryption=pymupdf.PDF_ENCRYPT_AES_256,
+        owner_pw="owner123",
+        user_pw="user123",
+    )
+    doc.close()
+
+    res = extract_text_from_document("locked.pdf", encrypted_bytes)
+    assert not res.success
+    assert "password" in res.error.lower() or "encrypted" in res.error.lower()
+    assert render_document_preview("locked.pdf", encrypted_bytes) is None

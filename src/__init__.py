@@ -1,1 +1,1 @@
-"""InvoiceGuard AI core package."""
+"""ClearLedger AI core package."""

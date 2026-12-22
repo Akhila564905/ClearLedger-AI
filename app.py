@@ -1,14 +1,17 @@
-"""InvoiceGuard AI — Guided Human-in-the-Loop Invoice Review Application.
+"""ClearLedger AI — Smart Invoice Intelligence & Human Verification.
+
+Every invoice checked. Every decision accountable.
 
 Uses PyMuPDF for embedded PDF text, Tesseract OCR for scanned PDFs/images,
-deterministic rule-based parsing (NOT an LLM), Decimal validation, and a
-local SQLite demonstration invoice register.
+deterministic rule-based parsing (NOT an LLM or generative AI), Decimal
+validation, and a local SQLite demonstration invoice register.
 
 No invoice is ever automatically approved or paid.
 """
 
 from __future__ import annotations
 
+import html
 import json
 from datetime import datetime
 from decimal import Decimal
@@ -149,141 +152,292 @@ CHECK_GUIDANCE: dict[str, dict[str, str]] = {
         "why": "Unreadable, blank, or low-quality scans can hide errors or produce wrong values.",
         "action": "Inspect the original invoice preview carefully and enter or verify every field manually.",
     },
+    "CHECK_13_CURRENCY": {
+        "friendly_title": "Invalid or Missing Currency",
+        "why": "Without a valid currency code (such as GBP, USD, EUR, or INR), invoice totals could be misinterpreted or mispaid.",
+        "action": "Check the currency symbol or code on the original invoice, update the Currency field, and click Recheck Invoice.",
+    },
 }
 
 
 def _apply_styles() -> None:
-    """Apply minimal, high-contrast CSS that complements Streamlit's native theme."""
+    """Apply clean fintech styling that adapts safely to both light and dark themes."""
     st.markdown(
         """
         <style>
         .block-container {
-            padding-top: 1.5rem;
+            padding-top: 1.4rem;
             padding-bottom: 2.5rem;
             max-width: 1180px;
         }
-        .ig-hero {
-            background: linear-gradient(135deg, #142C4C 0%, #1E4273 100%);
+        /* Top brand banner */
+        .cl-hero {
+            background: linear-gradient(135deg, #0F2942 0%, #1B4978 100%);
             color: #FFFFFF;
-            padding: 1.5rem 1.75rem;
-            border-radius: 10px;
-            margin-bottom: 1.1rem;
+            padding: 1.75rem 2rem;
+            border-radius: 14px;
+            margin-bottom: 1.15rem;
+            box-shadow: 0 6px 20px rgba(15, 41, 66, 0.14);
         }
-        .ig-hero h1 {
-            color: #FFFFFF;
+        .cl-brand-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+        }
+        .cl-hero h1 {
+            color: #FFFFFF !important;
             margin: 0;
-            font-size: 1.9rem;
-            letter-spacing: -0.02em;
+            font-size: 2.05rem;
+            font-weight: 700;
+            letter-spacing: -0.025em;
+            line-height: 1.15;
         }
-        .ig-hero .subtitle {
+        .cl-hero .cl-subtitle {
             color: #DBEAFE;
             font-size: 1.05rem;
-            margin: 0.3rem 0 0.45rem 0;
-            font-weight: 500;
+            margin: 0.3rem 0 0.25rem 0;
+            font-weight: 600;
         }
-        .ig-hero .desc {
-            color: #E2E8F0;
-            font-size: 0.94rem;
-            margin: 0;
+        .cl-hero .cl-tagline {
+            color: #93C5FD;
+            font-size: 0.9rem;
+            font-style: italic;
+            margin: 0 0 0.7rem 0;
         }
-        .ig-pill {
-            display: inline-block;
+        .cl-hero .cl-desc {
+            color: #F1F5F9;
+            font-size: 0.96rem;
+            margin: 0.6rem 0 0 0;
+            max-width: 680px;
+            line-height: 1.5;
+        }
+        .cl-pill {
+            display: inline-flex;
+            align-items: center;
             background: rgba(255, 255, 255, 0.14);
-            color: #F8FAFC;
-            padding: 0.22rem 0.65rem;
+            color: #FFFFFF;
+            padding: 0.3rem 0.78rem;
             border-radius: 999px;
             font-size: 0.78rem;
-            margin-top: 0.7rem;
-            border: 1px solid rgba(255, 255, 255, 0.22);
+            font-weight: 500;
+            border: 1px solid rgba(255, 255, 255, 0.26);
+            white-space: nowrap;
         }
-        .ig-stepper {
+        /* 4-step workflow bar (theme-aware) */
+        .cl-stepper {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
-            gap: 0.6rem;
-            margin: 0.6rem 0 1.25rem 0;
+            gap: 0.65rem;
+            margin: 0.5rem 0 1.25rem 0;
         }
-        @media (max-width: 720px) {
-            .ig-stepper {
-                grid-template-columns: repeat(2, 1fr);
-            }
+        .cl-step {
+            background: var(--secondary-background-color);
+            border: 1px solid rgba(100, 116, 139, 0.28);
+            border-radius: 10px;
+            padding: 0.7rem 0.9rem;
+            font-size: 0.86rem;
+            color: var(--text-color);
+            opacity: 0.82;
+            text-align: center;
+            font-weight: 500;
         }
-        .ig-step {
-            background: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-radius: 8px;
-            padding: 0.6rem 0.8rem;
+        .cl-step .cl-step-num {
+            display: inline-block;
+            font-weight: 700;
+            margin-right: 0.28rem;
+        }
+        .cl-step.active {
+            border-color: #2563EB;
+            background: rgba(37, 99, 235, 0.10);
+            opacity: 1;
+            font-weight: 700;
+        }
+        .cl-step.done {
+            border-color: #15803D;
+            background: rgba(21, 128, 61, 0.11);
+            opacity: 1;
+            font-weight: 700;
+        }
+        /* Simple process cards on landing page */
+        .cl-process-wrap {
+            margin: 1.15rem 0 1.1rem 0;
+        }
+        .cl-process-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.8rem;
+            margin-top: 0.5rem;
+        }
+        .cl-process-card {
+            background: var(--secondary-background-color);
+            border: 1px solid rgba(100, 116, 139, 0.25);
+            border-radius: 12px;
+            padding: 0.95rem 1rem;
+        }
+        .cl-process-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 1.65rem;
+            height: 1.65rem;
+            border-radius: 999px;
+            background: #0F2942;
+            color: #FFFFFF;
+            font-size: 0.82rem;
+            font-weight: 700;
+            margin-bottom: 0.45rem;
+        }
+        .cl-process-title {
+            font-size: 0.98rem;
+            font-weight: 700;
+            color: var(--text-color);
+            margin-bottom: 0.2rem;
+        }
+        .cl-process-copy {
             font-size: 0.84rem;
-            color: #64748B;
+            color: var(--text-color);
+            opacity: 0.78;
+            line-height: 1.4;
         }
-        .ig-step.active {
-            border-color: #142C4C;
-            background: #EFF6FF;
-            color: #142C4C;
-            font-weight: 600;
-        }
-        .ig-step.done {
-            border-color: #157347;
-            background: #ECFDF3;
-            color: #157347;
-            font-weight: 600;
-        }
-        .ig-card {
-            background: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-radius: 10px;
-            padding: 1.05rem 1.2rem;
-            margin-bottom: 0.85rem;
-        }
-        .ig-status {
-            border-radius: 10px;
+        /* Verification status banners (high contrast in light & dark modes) */
+        .cl-status {
+            border-radius: 12px;
             padding: 1rem 1.25rem;
-            margin: 0.75rem 0 1rem 0;
-            border-left: 6px solid;
+            margin: 0.65rem 0 1rem 0;
+            border: 1px solid;
+            border-left-width: 6px;
+            color: var(--text-color);
         }
-        .ig-status-passed {
-            background: #ECFDF3;
-            border-color: #157347;
-            color: #0F5132;
+        .cl-status-passed {
+            background: rgba(21, 128, 61, 0.11);
+            border-color: #15803D;
         }
-        .ig-status-review {
-            background: #FFF8EB;
-            border-color: #A16207;
-            color: #713F12;
+        .cl-status-review {
+            background: rgba(180, 83, 9, 0.12);
+            border-color: #B45309;
         }
-        .ig-status-critical {
-            background: #FEF2F2;
-            border-color: #B42318;
-            color: #7A271A;
+        .cl-status-critical {
+            background: rgba(185, 28, 28, 0.11);
+            border-color: #B91C1C;
         }
-        .ig-status-reviewed {
-            background: #EFF6FF;
-            border-color: #142C4C;
-            color: #142C4C;
+        .cl-status-reviewed {
+            background: rgba(37, 99, 235, 0.11);
+            border-color: #2563EB;
         }
-        .ig-status-title {
+        .cl-status-title {
             font-size: 1.12rem;
             font-weight: 700;
             margin-bottom: 0.2rem;
+            color: var(--text-color);
         }
-        .ig-issue {
-            background: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-left: 5px solid #94A3B8;
-            border-radius: 8px;
-            padding: 0.8rem 1rem;
-            margin-bottom: 0.6rem;
+        .cl-status-body {
+            font-size: 0.93rem;
+            line-height: 1.45;
+            color: var(--text-color);
+        }
+        /* Explainable warning cards (theme-aware) */
+        .cl-issue {
+            background: var(--secondary-background-color);
+            border: 1px solid rgba(100, 116, 139, 0.26);
+            border-left: 5px solid #64748B;
+            border-radius: 10px;
+            padding: 0.85rem 1.05rem;
+            margin-bottom: 0.65rem;
             font-size: 0.91rem;
-            color: #1E293B;
+            line-height: 1.5;
+            color: var(--text-color);
         }
-        .ig-issue.critical { border-left-color: #B42318; background: #FEF6F6; }
-        .ig-issue.warning { border-left-color: #A16207; background: #FFFBEB; }
-        .ig-issue.passed { border-left-color: #157347; background: #F4FBF6; }
-        .ig-missing-hint {
-            color: #A16207;
+        .cl-issue.critical {
+            border-left-color: #B91C1C;
+            background: rgba(185, 28, 28, 0.08);
+        }
+        .cl-issue.warning {
+            border-left-color: #B45309;
+            background: rgba(180, 83, 9, 0.09);
+        }
+        .cl-issue.passed {
+            border-left-color: #15803D;
+            background: rgba(21, 128, 61, 0.08);
+        }
+        .cl-issue-head {
+            font-weight: 700;
+            margin-bottom: 0.25rem;
+            color: var(--text-color);
+        }
+        .cl-badge {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            padding: 0.14rem 0.48rem;
+            border-radius: 999px;
+            margin-right: 0.4rem;
+            color: #FFFFFF;
+            vertical-align: middle;
+        }
+        .cl-badge-critical { background: #B91C1C; }
+        .cl-badge-warning { background: #B45309; }
+        .cl-badge-passed { background: #15803D; }
+        .cl-missing-hint {
+            color: #B45309;
             font-size: 0.8rem;
-            margin-top: -0.5rem;
-            margin-bottom: 0.5rem;
-            font-weight: 500;
+            margin-top: -0.45rem;
+            margin-bottom: 0.45rem;
+            font-weight: 600;
+        }
+        /* Metric strip styling */
+        div[data-testid="stMetric"] {
+            background: var(--secondary-background-color);
+            border: 1px solid rgba(100, 116, 139, 0.24);
+            border-radius: 10px;
+            padding: 0.7rem 0.9rem;
+        }
+        div[data-testid="stMetricValue"] {
+            font-size: 1.45rem !important;
+            line-height: 1.25 !important;
+            white-space: normal !important;
+            overflow-wrap: anywhere;
+        }
+        /* Button polish */
+        div.stButton > button,
+        div.stDownloadButton > button {
+            border-radius: 9px;
+            font-weight: 600;
+        }
+        /* Explicit dark-mode safeguard */
+        @media (prefers-color-scheme: dark) {
+            .cl-process-badge {
+                background: #2563EB;
+            }
+            .cl-missing-hint {
+                color: #FBBF24;
+            }
+        }
+        /* Responsive breakpoints for tablets & mobile */
+        @media (max-width: 820px) {
+            .cl-stepper,
+            .cl-process-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .cl-hero {
+                padding: 1.3rem 1.25rem;
+            }
+            .cl-hero h1 {
+                font-size: 1.65rem;
+            }
+        }
+        @media (max-width: 520px) {
+            .cl-stepper,
+            .cl-process-grid {
+                grid-template-columns: 1fr;
+            }
+            .block-container {
+                padding-left: 0.9rem;
+                padding-right: 0.9rem;
+            }
         }
         </style>
         """,
@@ -308,12 +462,14 @@ def _init_session_state() -> None:
         "line_items_df": None,
         "editor_version": 0,
         "clerk_edits": [],
+        "recheck_warnings": [],
         "reviewed_by_clerk": False,
         "reviewed_at": "",
         "clerk_note": "",
         "saved_to_register": False,
         "saved_record_id": None,
         "preview_bytes": None,
+        "uploader_version": 0,
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -332,12 +488,14 @@ def _clear_workspace() -> None:
     st.session_state["invoice_data"] = None
     st.session_state["line_items_df"] = None
     st.session_state["clerk_edits"] = []
+    st.session_state["recheck_warnings"] = []
     st.session_state["reviewed_by_clerk"] = False
     st.session_state["reviewed_at"] = ""
     st.session_state["clerk_note"] = ""
     st.session_state["saved_to_register"] = False
     st.session_state["saved_record_id"] = None
     st.session_state["preview_bytes"] = None
+    st.session_state["uploader_version"] += 1
 
 
 def _line_items_to_df(items: list[LineItem]) -> pd.DataFrame:
@@ -457,6 +615,7 @@ def _process_document(
     st.session_state["line_items_df"] = _line_items_to_df(invoice_data.line_items)
     st.session_state["editor_version"] += 1
     st.session_state["clerk_edits"] = []
+    st.session_state["recheck_warnings"] = []
     st.session_state["reviewed_by_clerk"] = False
     st.session_state["reviewed_at"] = ""
     st.session_state["clerk_note"] = ""
@@ -468,57 +627,57 @@ def _process_document(
 def _render_stepper(has_document: bool, reviewed: bool) -> None:
     """Render a simple 4-step workflow bar."""
     if not has_document:
-        states = ["active", "", "", ""]
+        return  # Landing screen renders the clean 1-4 process overview below the actions
     elif reviewed:
         states = ["done", "done", "done", "done"]
     else:
         states = ["done", "active", "active", ""]
 
     steps = [
-        ("1", "Upload Invoice"),
-        ("2", "Review Details"),
-        ("3", "Check Warnings"),
-        ("4", "Complete Review"),
+        ("1", "Upload"),
+        ("2", "Extract"),
+        ("3", "Verify"),
+        ("4", "Review"),
     ]
     cols_html = []
     for (num, label), cls in zip(steps, states):
-        prefix = "✓ " if cls == "done" else f"{num}. "
-        cols_html.append(f'<div class="ig-step {cls}">{prefix}{label}</div>')
-    st.markdown(f'<div class="ig-stepper">{"".join(cols_html)}</div>', unsafe_allow_html=True)
+        prefix = "✓" if cls == "done" else f"{num}."
+        cols_html.append(f'<div class="cl-step {cls}"><span class="cl-step-num">{prefix}</span>{label}</div>')
+    st.markdown(f'<div class="cl-stepper">{"".join(cols_html)}</div>', unsafe_allow_html=True)
 
 
 def _render_status_card(status: str, critical_count: int, warning_count: int) -> None:
     """Render a clear, human-readable verification status banner."""
     if status == STATUS_REVIEWED_BY_CLERK:
-        css, title = "ig-status-reviewed", "Reviewed by Clerk"
+        css, title = "cl-status-reviewed", "Reviewed by Clerk"
         body = (
             "Prototype human review confirmation recorded. "
-            "This does not authorize or execute payment."
+            "This confirmation does not authorize or execute payment."
         )
     elif status == STATUS_CHECKS_PASSED:
-        css, title = "ig-status-passed", "Checks Passed"
+        css, title = "cl-status-passed", "Checks Passed"
         body = (
             "Automated checks found no calculation errors, missing fields, or matches in the "
-            "sample register. Human review is still required before payment."
+            "sample register. This does not mean payment is approved — human review is still required."
         )
     elif critical_count > 0:
-        css, title = "ig-status-critical", "Needs Manual Review"
+        css, title = "cl-status-critical", "Manual Review Required"
         body = (
             f"Found {critical_count} serious issue(s) and {warning_count} item(s) needing verification. "
-            "Please review the Warnings tab before confirming."
+            "Check the warnings below against the original invoice before confirming review."
         )
     else:
-        css, title = "ig-status-review", "Needs Manual Review"
+        css, title = "cl-status-review", "Manual Review Required"
         body = (
             f"Found {warning_count} item(s) that could not be fully verified automatically. "
-            "Check them against the original invoice before confirming."
+            "Verify them against the original invoice before confirming review."
         )
 
     st.markdown(
         f"""
-        <div class="ig-status {css}">
-            <div class="ig-status-title">{title}</div>
-            <div>{body}</div>
+        <div class="cl-status {css}">
+            <div class="cl-status-title">{html.escape(title)}</div>
+            <div class="cl-status-body">{html.escape(body)}</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -530,21 +689,18 @@ def _arith_label(status: str) -> str:
         return "Passed"
     if status == CHECK_FAILED:
         return "Mismatch"
-    return "Not Verified"
+    return "Not verified"
 
 
 def _render_issue_card(issue: ValidationIssue) -> None:
-    """Render one validation finding with What / Why / Action guidance."""
+    """Render one validation finding with What went wrong / Why it matters / What to verify next."""
     guidance = CHECK_GUIDANCE.get(issue.check_id, {})
     if issue.status == CHECK_PASSED:
-        css_cls = "passed"
-        badge = "Passed"
-        title = issue.title
         st.markdown(
             f"""
-            <div class="ig-issue {css_cls}">
-                <strong>[{badge}] {title}</strong><br/>
-                {issue.message}
+            <div class="cl-issue passed">
+                <div class="cl-issue-head"><span class="cl-badge cl-badge-passed">Passed</span>{html.escape(issue.title)}</div>
+                <div>{html.escape(issue.message)}</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -552,18 +708,19 @@ def _render_issue_card(issue: ValidationIssue) -> None:
         return
 
     css_cls = "critical" if issue.severity == "critical" else "warning"
-    badge = "Action Required" if issue.severity == "critical" else "Needs Verification"
+    badge_cls = "cl-badge-critical" if issue.severity == "critical" else "cl-badge-warning"
+    badge_label = "Action Required" if issue.severity == "critical" else "Not Verified"
     title = guidance.get("friendly_title", issue.title) if issue.status == CHECK_FAILED else f"Not Verified — {issue.title}"
     why = guidance.get("why", "This item should be confirmed against the original invoice before payment.")
     action = guidance.get("action", "Inspect the original invoice preview and correct the field if needed.")
 
     st.markdown(
         f"""
-        <div class="ig-issue {css_cls}">
-            <strong>[{badge}] {title}</strong><br/>
-            <strong>What was detected:</strong> {issue.message}<br/>
-            <strong>Why it matters:</strong> {why}<br/>
-            <strong>What to check:</strong> {action}
+        <div class="cl-issue {css_cls}">
+            <div class="cl-issue-head"><span class="cl-badge {badge_cls}">{badge_label}</span>{html.escape(title)}</div>
+            <div><strong>What went wrong:</strong> {html.escape(issue.message)}</div>
+            <div><strong>Why it matters:</strong> {html.escape(why)}</div>
+            <div><strong>What to verify next:</strong> {html.escape(action)}</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -583,8 +740,8 @@ def _build_review_export_json(
     payload = {
         "exported_at": datetime.now().isoformat(timespec="seconds"),
         "prototype_notice": (
-            "Exported from InvoiceGuard AI prototype. This summary does NOT authorize or "
-            "approve payment and is not an audited financial record."
+            "Exported from ClearLedger AI prototype (SmartDocs challenge: 'The Invoice That Almost Got Paid'). "
+            "This summary does NOT authorize or approve payment and is not an audited financial record."
         ),
         "document": {
             "filename": filename,
@@ -646,7 +803,9 @@ def _render_sidebar(register: InvoiceRegister) -> None:
             with st.expander("How to enable OCR"):
                 st.caption(ocr_info)
                 st.markdown(
-                    "- **Windows:** Install UB Mannheim Tesseract and add `tesseract.exe` to `PATH`.\n"
+                    "- **Windows (winget):** `winget install --id UB-Mannheim.TesseractOCR`\n"
+                    "- **Windows (Chocolatey):** `choco install tesseract`\n"
+                    "- **Custom path:** Set `TESSERACT_CMD` to your `tesseract.exe` path\n"
                     "- **macOS:** `brew install tesseract`\n"
                     "- **Linux:** `sudo apt-get install tesseract-ocr tesseract-ocr-eng`\n"
                     "- **Streamlit Cloud:** Configured automatically via `packages.txt`."
@@ -674,31 +833,31 @@ def _render_sidebar(register: InvoiceRegister) -> None:
 
 
 def _render_landing_screen() -> None:
-    """First screen with two clear choices: Upload Invoice or Try Demo Invoice."""
+    """Opening screen with immediate Upload / Try Demo actions and simple 4-step process."""
     col_upload, col_demo = st.columns([1.05, 1.0], gap="large")
 
     with col_upload:
         with st.container(border=True):
-            st.subheader("1. Upload Invoice")
-            st.write("Upload a PDF or image invoice from your computer to begin review.")
+            st.subheader("Upload Invoice")
+            st.write("Select a PDF or image invoice to extract and check its details.")
             limit_mb = int(MAX_FILE_SIZE_BYTES / (1024 * 1024))
             uploaded = st.file_uploader(
                 f"PDF, PNG, JPG, or JPEG (up to {limit_mb} MB)",
                 type=["pdf", "png", "jpg", "jpeg"],
                 help="Please do not upload real confidential financial documents to this prototype.",
-                key="main_file_uploader",
+                key=f"main_file_uploader_{st.session_state['uploader_version']}",
             )
             if uploaded is not None:
                 data = uploaded.getvalue()
                 key = f"upload:{uploaded.name}:{len(data)}"
                 _process_document(uploaded.name, data, key, is_demo=False)
                 st.rerun()
-            st.caption("Text-based PDFs extract instantly via PyMuPDF. Scanned PDFs and images use Tesseract OCR when installed.")
+            st.caption("Supports digital PDFs immediately. Scanned PDFs and photos use OCR when available.")
 
     with col_demo:
         with st.container(border=True):
-            st.subheader("2. Try Demo Invoice")
-            st.write("Test the real extraction and validation pipeline with synthetic sample data.")
+            st.subheader("Try Demo Invoice")
+            st.write("Explore real extraction and checking using fictional sample invoices.")
             available_demos = [
                 item for item in DEMO_CATALOG if (SAMPLE_INVOICES_DIR / item["filename"]).exists()
             ]
@@ -707,12 +866,12 @@ def _render_landing_screen() -> None:
             else:
                 labels = [item["label"] for item in available_demos]
                 chosen_label = st.selectbox(
-                    "Choose a synthetic test invoice",
+                    "Choose a synthetic sample invoice",
                     options=labels,
                     key="demo_selector",
                 )
                 chosen_item = next(i for i in available_demos if i["label"] == chosen_label)
-                st.caption(f"**What this tests:** {chosen_item['summary']}")
+                st.caption(f"**Scenario:** {chosen_item['summary']}")
                 if st.button("Load Demo Invoice", type="primary", width="stretch"):
                     sample_path = SAMPLE_INVOICES_DIR / chosen_item["filename"]
                     data = sample_path.read_bytes()
@@ -725,14 +884,44 @@ def _render_landing_screen() -> None:
                     )
                     st.rerun()
 
+    st.markdown(
+        """
+        <div class="cl-process-wrap">
+            <div class="cl-process-grid">
+                <div class="cl-process-card">
+                    <div class="cl-process-badge">1</div>
+                    <div class="cl-process-title">Upload</div>
+                    <div class="cl-process-copy">Drop in a supplier PDF or scanned image (up to 10 MB).</div>
+                </div>
+                <div class="cl-process-card">
+                    <div class="cl-process-badge">2</div>
+                    <div class="cl-process-title">Extract</div>
+                    <div class="cl-process-copy">Read invoice details, dates, totals, and line items automatically.</div>
+                </div>
+                <div class="cl-process-card">
+                    <div class="cl-process-badge">3</div>
+                    <div class="cl-process-title">Verify</div>
+                    <div class="cl-process-copy">Spot missing fields, math errors, and possible duplicates clearly.</div>
+                </div>
+                <div class="cl-process-card">
+                    <div class="cl-process-badge">4</div>
+                    <div class="cl-process-title">Review</div>
+                    <div class="cl-process-copy">Correct mistakes and confirm manual review before payment outside this tool.</div>
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
     with st.expander("About this prototype"):
         st.markdown(
             """
-            - **Purpose:** Decision-support prototype built for the SmartDocs *\"The Invoice That Almost Got Paid\"* challenge.
-            - **Extraction method:** Text-based PDFs use **PyMuPDF** embedded text extraction; scanned PDFs and images use **Tesseract OCR** (machine-learning text recognition). Field extraction uses **deterministic rule-based rules** — not an LLM or generative AI.
-            - **Validation:** 12 checks using Python `Decimal` arithmetic (`±0.01` rounding tolerance). Unknown or missing values are marked **Not Verified**, never assumed valid.
-            - **Duplicate detection:** Uses a **synthetic local SQLite register** while the hiring team's answer on database access is **Pending**. Matches normalized vendor name and invoice number even if the date or amount differs.
-            - **Safety boundary:** No invoice is automatically approved or paid. All review confirmations are prototype actions (no user authentication yet).
+            - **Challenge:** Built for SmartDocs — *"The Invoice That Almost Got Paid"*.
+            - **How reading works:** Text-based PDFs use **PyMuPDF** embedded text extraction; scanned PDFs and images use **Tesseract OCR** (machine-learning-based text recognition). Structured field extraction uses **deterministic rule-based logic** — not generative AI or an LLM.
+            - **How checks work:** 13 deterministic checks using exact Python `Decimal` arithmetic (`±0.01` rounding tolerance). Missing or unverified items are marked **Not verified**, never assumed valid.
+            - **Duplicate detection:** Uses a **synthetic local SQLite sample register** (not the council's live payment database). SmartDocs' answer on database access is **pending**. Matches normalized vendor name and invoice number even if date or amount differs.
+            - **Safety boundary:** ClearLedger AI never automatically approves or pays an invoice. Review confirmation is for demonstration only (no authentication).
             """
         )
 
@@ -744,29 +933,31 @@ def _render_extraction_failure(extraction: ExtractionResult, filename: str, prev
     if not extraction.ocr_available:
         with st.expander("How to enable scanned PDF & image support (Tesseract OCR)"):
             st.markdown(
-                "Text-based PDFs work right now via **PyMuPDF**. To process scanned PDFs and images locally:\n"
-                "- **Windows:** Install Tesseract OCR from UB Mannheim and add `tesseract.exe` to `PATH`.\n"
+                "Text-based PDFs work right now via **PyMuPDF**. To enable scanned PDF and image OCR locally:\n"
+                "- **Windows (winget):** `winget install --id UB-Mannheim.TesseractOCR`\n"
+                "- **Windows (Chocolatey):** `choco install tesseract`\n"
+                "- **Custom path:** Set environment variable `TESSERACT_CMD` to `tesseract.exe`\n"
                 "- **macOS:** `brew install tesseract`\n"
                 "- **Debian/Ubuntu:** `sudo apt-get install tesseract-ocr tesseract-ocr-eng`\n"
-                "- **Streamlit Community Cloud:** Included automatically via `packages.txt`."
+                "- **Streamlit Community Cloud:** Configured automatically via `packages.txt`."
             )
 
     if preview_bytes is not None:
         st.info(
-            "Because text could not be extracted, this invoice is automatically marked **Needs Manual Review**. "
-            "Use the **Original Invoice Preview** inside **Step 2 · Review Extracted Details** below to enter values manually."
+            "Because text could not be extracted, this invoice is automatically marked **Manual Review Required**. "
+            "Use the **Original Invoice Preview** inside **Review Extracted Details** below to enter values manually."
         )
     else:
         st.info(
-            "Because text could not be extracted, this invoice is automatically marked **Needs Manual Review**. "
+            "Because text could not be extracted, this invoice is automatically marked **Manual Review Required**. "
             "You can enter details manually below or choose another file."
         )
 
 
 def main() -> None:
     st.set_page_config(
-        page_title="InvoiceGuard AI",
-        page_icon="🛡️",
+        page_title="ClearLedger AI — Invoice Verification",
+        page_icon="📘",
         layout="wide",
         initial_sidebar_state="collapsed",
     )
@@ -779,11 +970,16 @@ def main() -> None:
     # Hero header
     st.markdown(
         """
-        <div class="ig-hero">
-            <h1>InvoiceGuard AI</h1>
-            <div class="subtitle">Extract, verify, and review invoices with confidence.</div>
-            <p class="desc">Upload an invoice to extract important details, check for errors, and identify items that need human review.</p>
-            <span class="ig-pill">Human review required · No automatic payment approval</span>
+        <div class="cl-hero">
+            <div class="cl-brand-row">
+                <div>
+                    <h1>ClearLedger AI</h1>
+                    <div class="cl-subtitle">Smart Invoice Intelligence &amp; Human Verification</div>
+                    <div class="cl-tagline">Every invoice checked. Every decision accountable.</div>
+                </div>
+                <span class="cl-pill">Human review required · Never auto-approves payment</span>
+            </div>
+            <p class="cl-desc">Upload an invoice, verify its details, identify possible errors, and review it safely.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -841,9 +1037,9 @@ def main() -> None:
     # Guided 3-tab review workspace (Steps 2, 3, 4)
     tab_details, tab_warnings, tab_review = st.tabs(
         [
-            "Step 2 · Review Extracted Details",
-            f"Step 3 · Check Warnings ({len(report.critical_issues) + len(report.warning_issues)})",
-            "Step 4 · Complete Human Review",
+            "Review Extracted Details",
+            f"Check Warnings ({len(report.critical_issues) + len(report.warning_issues)})",
+            "Complete Human Review",
         ]
     )
 
@@ -851,30 +1047,32 @@ def main() -> None:
     # TAB 1: Review & Edit Extracted Details + Document Preview
     # ------------------------------------------------------------------
     with tab_details:
-        left_col, right_col = st.columns([1.25, 0.95], gap="large")
+        left_col, right_col = st.columns([1.42, 0.88], gap="large")
         ver = st.session_state["editor_version"]
         fk = st.session_state["loaded_file_key"]
 
         with left_col:
             st.markdown("#### Extracted Fields")
-            st.caption("Missing values are left blank instead of guessed. Correct any field below, then click **Apply Edits & Re-run Checks**.")
+            st.caption("Missing values are left blank instead of guessed. Correct any field below, then click **Recheck Invoice**.")
+
+            vendor_val = st.text_input("Vendor Name", value=invoice.vendor_name, key=f"f_vendor_{fk}_{ver}")
+            if not vendor_val.strip():
+                st.markdown('<div class="cl-missing-hint">Missing — required for duplicate check</div>', unsafe_allow_html=True)
 
             fc1, fc2 = st.columns(2)
             with fc1:
-                vendor_val = st.text_input("Vendor Name", value=invoice.vendor_name, key=f"f_vendor_{fk}_{ver}")
-                if not vendor_val.strip():
-                    st.markdown('<div class="ig-missing-hint">Missing — required for duplicate check</div>', unsafe_allow_html=True)
-
                 inv_date_val = st.text_input("Invoice Date", value=invoice.invoice_date, key=f"f_invdate_{fk}_{ver}", help="e.g. 2026-10-18 or 18/10/2026")
                 if not inv_date_val.strip():
-                    st.markdown('<div class="ig-missing-hint">Missing — enter issue date</div>', unsafe_allow_html=True)
+                    st.markdown('<div class="cl-missing-hint">Missing — enter issue date</div>', unsafe_allow_html=True)
 
                 currency_val = st.text_input("Currency", value=invoice.currency, key=f"f_currency_{fk}_{ver}", help="e.g. GBP, USD, EUR, INR")
+                if not currency_val.strip():
+                    st.markdown('<div class="cl-missing-hint">Missing — enter ISO currency code</div>', unsafe_allow_html=True)
 
             with fc2:
                 inv_num_val = st.text_input("Invoice Number", value=invoice.invoice_number, key=f"f_invnum_{fk}_{ver}")
                 if not inv_num_val.strip():
-                    st.markdown('<div class="ig-missing-hint">Missing — required for duplicate check</div>', unsafe_allow_html=True)
+                    st.markdown('<div class="cl-missing-hint">Missing — required for duplicate check</div>', unsafe_allow_html=True)
 
                 due_date_val = st.text_input("Due Date", value=invoice.due_date, key=f"f_duedate_{fk}_{ver}", help="e.g. 2026-11-17 or 17/11/2026")
 
@@ -884,11 +1082,11 @@ def main() -> None:
             with tc2:
                 tax_val = st.text_input("Tax / VAT", value=_fmt_decimal_input(invoice.tax_amount), key=f"f_tax_{fk}_{ver}")
                 if not tax_val.strip():
-                    st.markdown('<div class="ig-missing-hint">Not extracted</div>', unsafe_allow_html=True)
+                    st.markdown('<div class="cl-missing-hint">Not extracted</div>', unsafe_allow_html=True)
             with tc3:
                 total_val = st.text_input("Grand Total", value=_fmt_decimal_input(invoice.grand_total), key=f"f_total_{fk}_{ver}")
                 if not total_val.strip():
-                    st.markdown('<div class="ig-missing-hint">Missing — required</div>', unsafe_allow_html=True)
+                    st.markdown('<div class="cl-missing-hint">Missing — required</div>', unsafe_allow_html=True)
 
             st.markdown("#### Line Items")
             edited_df = st.data_editor(
@@ -896,10 +1094,33 @@ def main() -> None:
                 num_rows="dynamic",
                 width="stretch",
                 hide_index=True,
+                column_config={
+                    "Description": st.column_config.TextColumn("Description", width=210),
+                    "Quantity": st.column_config.TextColumn("Qty", width=65),
+                    "Unit Price": st.column_config.TextColumn("Unit Price", width=100),
+                    "Amount": st.column_config.TextColumn("Amount", width=100),
+                },
                 key=f"f_items_{fk}_{ver}",
             )
 
-            if st.button("Apply Edits & Re-run Checks", type="primary", width="stretch"):
+            # Detect unsaved changes so clerks never mistake stale check results for current ones
+            has_unsaved = (
+                vendor_val.strip() != (invoice.vendor_name or "").strip()
+                or inv_num_val.strip() != (invoice.invoice_number or "").strip()
+                or inv_date_val.strip() != (invoice.invoice_date or "").strip()
+                or due_date_val.strip() != (invoice.due_date or "").strip()
+                or currency_val.strip().upper() != (invoice.currency or "").strip().upper()
+                or subtotal_val.strip() != _fmt_decimal_input(invoice.subtotal)
+                or tax_val.strip() != _fmt_decimal_input(invoice.tax_amount)
+                or total_val.strip() != _fmt_decimal_input(invoice.grand_total)
+                or not edited_df.fillna("").astype(str).equals(
+                    st.session_state["line_items_df"].fillna("").astype(str)
+                )
+            )
+            if has_unsaved:
+                st.warning("Unsaved changes detected — click **Recheck Invoice** to recalculate validation results.")
+
+            if st.button("Recheck Invoice", type="primary", width="stretch"):
                 parse_warnings: list[str] = []
 
                 def _parse_field(label: str, raw: str) -> Optional[Decimal]:
@@ -907,7 +1128,7 @@ def main() -> None:
                         return None
                     parsed = parse_decimal_amount(raw)
                     if parsed is None:
-                        parse_warnings.append(f"{label} ('{raw}') could not be read as a valid number.")
+                        parse_warnings.append(f"{label} ('{raw}') could not be read as a valid number and was cleared.")
                     return parsed
 
                 updated = InvoiceData(
@@ -926,15 +1147,15 @@ def main() -> None:
                 st.session_state["line_items_df"] = edited_df.copy()
                 st.session_state["editor_version"] += 1
                 st.session_state["clerk_edits"] = _diff_invoice_fields(st.session_state["initial_invoice"], updated)
+                st.session_state["recheck_warnings"] = parse_warnings
                 st.session_state["reviewed_by_clerk"] = False
                 st.session_state["reviewed_at"] = ""
-                if parse_warnings:
-                    for pw in parse_warnings:
-                        st.warning(pw)
                 st.rerun()
 
+            for pw in st.session_state["recheck_warnings"]:
+                st.warning(pw)
             if st.session_state["clerk_edits"]:
-                st.success(f"Applied {len(st.session_state['clerk_edits'])} clerk correction(s) and re-ran validation.")
+                st.success(f"Applied {len(st.session_state['clerk_edits'])} clerk correction(s) and rechecked invoice.")
 
         with right_col:
             st.markdown("#### Original Invoice Preview")
@@ -967,13 +1188,13 @@ def main() -> None:
     # ------------------------------------------------------------------
     with tab_warnings:
         if report.duplicate_matches:
-            st.markdown("#### Possible Duplicate Invoice")
+            st.markdown("#### Possible Duplicate")
             for match in report.duplicate_matches:
                 with st.container(border=True):
                     st.error(
-                        f"**Matches Sample Register Record #{match.record_id}** — "
-                        "This vendor and invoice number already appear in the demonstration invoice register. "
-                        "Please compare both invoices before proceeding."
+                        f"**Possible Duplicate — Matches Sample Register Record #{match.record_id}** — "
+                        "This supplier and invoice number already appear in the sample register. "
+                        "Recommended action: compare both invoices side-by-side before proceeding."
                     )
                     dc1, dc2 = st.columns(2)
                     with dc1:
@@ -1029,7 +1250,7 @@ def main() -> None:
                         st.write(f"- {edit_line}")
                 else:
                     st.write("No manual field edits recorded yet.")
-                    st.caption("Any fields you update in **Step 2 · Review Extracted Details** and apply will be listed here automatically.")
+                    st.caption("Any fields you update in **Review Extracted Details** and apply with **Recheck Invoice** will be listed here automatically.")
                     st.caption("Automated checks and human corrections are kept separate for clarity.")
 
         st.markdown("#### Human Review Confirmation")
@@ -1067,7 +1288,7 @@ def main() -> None:
                     grand_total=_fmt_decimal_input(invoice.grand_total),
                     currency=invoice.currency,
                     status=STATUS_REVIEWED_BY_CLERK,
-                    notes=st.session_state["clerk_note"] or "Reviewed via InvoiceGuard AI prototype",
+                    notes=st.session_state["clerk_note"] or "Reviewed via ClearLedger AI prototype",
                 )
                 st.session_state["saved_to_register"] = True
                 st.session_state["saved_record_id"] = rec_id
@@ -1085,7 +1306,7 @@ def main() -> None:
                 reviewed_at=st.session_state["reviewed_at"],
             )
             st.download_button(
-                "Download Review Summary (JSON)",
+                "Download Summary (JSON)",
                 data=export_json,
                 file_name=f"review_{Path(filename).stem}.json",
                 mime="application/json",

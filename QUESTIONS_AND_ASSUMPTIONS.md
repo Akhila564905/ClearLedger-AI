@@ -1,33 +1,33 @@
-# Questions and Assumptions
+# Questions and Assumptions — ClearLedger AI
 
-No answers from the SmartDocs hiring team have been received yet. Nothing in this document is fabricated; unanswered questions are explicitly marked **Pending** and paired with the assumption used in this prototype.
+No answers from the SmartDocs hiring team have been received yet. Nothing in this document is fabricated; unanswered questions are explicitly marked **Awaiting hiring team response** and paired with the assumption used in this prototype.
 
-## Question Asked to the SmartDocs Hiring Team
+## Question Submitted to the SmartDocs Hiring Team
 
-| Question Asked | Hiring Team Response | Assumption Used Until Answered |
+| Question Submitted | Status | Assumption Used Until Answered |
 |---|---|---|
-| *"For duplicate invoice detection, should I assume access to an existing invoice database, or would a small sample invoice register be sufficient for the prototype?"* | **Pending** | *"A synthetic sample invoice register is used because access to the council's actual invoice or payment database has not been provided."* |
+| *"For duplicate invoice detection, should we assume access to an existing invoice database, or would a sample invoice register be sufficient?"* | **Awaiting hiring team response** | *"A synthetic sample invoice register is used because access to the council's actual invoice or payment database has not been provided."* |
 
-If the hiring team later provides a different answer, the SQLite adapter in `src/duplicate_checker.py` can be replaced with the requested database or API without modifying extraction, parsing, or validation.
+If the hiring team later provides a different answer, the SQLite adapter in `src/duplicate_checker.py` can be replaced with the requested database or API without changing extraction, parsing, or validation logic.
 
 ## Additional Questions I Would Still Ask
 
 | # | Question | Assumption Used in Prototype | Impact / Risk |
 |---|---|---|---|
 | 1 | Are all supplier invoices in English? | Assume English-language labels (`Invoice Number`, `Subtotal`, `VAT`, `Grand Total`, etc.). | Non-English invoices may fail rule-based parsing and fall back to manual review. |
-| 2 | What is the primary currency and date format? | Support GBP, USD, EUR, INR, CAD, AUD tokens/symbols. Prioritize `DD/MM/YYYY` over `MM/DD/YYYY` for ambiguous numeric dates; also accept ISO `YYYY-MM-DD` and written month names. | A US supplier writing `04/05/2026` could be read as 4 May instead of 5 April; original preview and raw text remain visible for clerk verification. |
-| 3 | What rounding tolerance should Finance allow for tax and line-item checks? | Use Python `Decimal` with a documented tolerance of `±0.01` currency units. | Invoices using different rounding rules per line item might trigger a manual review warning (safe failure mode). |
-| 4 | Which fields define a possible duplicate invoice? | Normalized vendor name **and** normalized invoice number must both match an existing SQLite register entry, even if the date, amount, or other details differ. | Aggressive separator removal (e.g., `INV-01` == `INV/01`) can create occasional false positives, which is acceptable because matches only trigger human review. |
-| 5 | Should negative amounts always be flagged, or are credit notes allowed in the same workflow? | Flag all negative monetary amounts and quantities as critical (`CHECK_07_NEGATIVE_AMOUNTS`) so a clerk confirms whether the document is a legitimate credit note or an error. | Valid credit notes require manual review (safe default). |
-| 6 | What happens when a scanned PDF has no OCR tool installed locally? | Never silently return empty text. Show a concise error explaining Tesseract OCR is unavailable locally, keep install instructions inside an expandable help section, and mark the invoice **Needs Manual Review**. | Scanned PDFs require Tesseract locally or `packages.txt` on Streamlit Community Cloud for automatic OCR. |
-| 7 | How many invoices are uploaded at once, and what are the file limits? | Single invoice per upload; `.pdf`, `.png`, `.jpg`, `.jpeg`; max 10 MB; max 15 pages per PDF. | Batch uploads are out of scope for this prototype. |
-| 8 | Should clerks be able to approve payments inside this tool? | **No.** The prototype has no payment processing and never displays "Payment Approved" from automated checks. | Final approval and payment remain strictly outside this tool. |
-| 9 | What authentication, audit logging, and data retention controls are needed? | None implemented in this prototype. The clerk sign-off is explicitly labeled as a **prototype review confirmation**, not an audited approval. | Production deployment requires SSO, immutable audit trails, encryption at rest, and retention policies. |
-| 10 | Is purchase order (PO) or vendor bank-account verification required? | Out of scope. No live PO lookup or external supplier verification service is connected. | Clerks must still verify POs and bank details separately. |
+| 2 | Which currencies and date formats should be supported? | **Supported currencies:** `GBP`, `USD`, `EUR`, `INR`, `CAD`, `AUD`, `NZD`, `CHF`, `JPY`, `SGD` (blank → `Not verified`, unrecognized → `Failed`). Prioritize `DD/MM/YYYY` over `MM/DD/YYYY` for ambiguous numeric dates; ISO `YYYY-MM-DD` and written month names are also supported. | A US invoice formatted `04/05/2026` could be read as 4 May instead of 5 April; the original preview and raw text remain visible for verification. |
+| 3 | What rounding tolerance should Finance allow for arithmetic checks? | Use Python `Decimal` with a documented tolerance of `±0.01` currency units. | Different per-line rounding rules may trigger a manual review warning (safe failure mode). |
+| 4 | Should statutory tax rates (e.g., 20% VAT) be validated directly? | Verify `Subtotal + Tax == Grand Total` deterministically rather than assuming a fixed tax percentage (rates vary by supplier, category, and jurisdiction). | Wrong-rate VAT invoices that still sum cleanly require clerk review. |
+| 5 | Which fields define a possible duplicate invoice? | Normalized vendor name **and** normalized invoice number must both match an existing SQLite register entry, even if the date or amount differs. | Separator removal (`INV-01` == `INV/01`) can increase false positives, which is acceptable because matches only trigger human review. |
+| 6 | Should negative amounts always be flagged, or are credit notes allowed? | Flag all negative monetary amounts and quantities as critical (`CHECK_07_NEGATIVE_AMOUNTS`) so a clerk confirms whether the document is an authorized credit note or an error. | Legitimate credit notes require manual review (safe default). |
+| 7 | What happens when OCR is unavailable locally? | Never silently return empty text or pretend OCR succeeded. Display an honest error explaining Tesseract OCR is unavailable, offer expandable setup instructions, keep the page-1 preview visible, and mark the invoice **Manual Review Required**. | Scanned PDFs and images need Tesseract locally or `packages.txt` on Streamlit Community Cloud for automatic text extraction. |
+| 8 | What are the supported invoice types and upload limits? | Single invoice per upload; `.pdf`, `.png`, `.jpg`, `.jpeg`; max 10 MB; max 15 PDF pages; extension and file-content magic bytes validated. | Batch uploads, Word/Excel files, and encrypted PDFs are outside automated extraction scope (clear error shown). |
+| 9 | Is there any live payment, supplier verification, or PO matching integration? | **No.** No live payment execution, no external supplier/bank-account verification, and no purchase order (PO) matching exist in this prototype. | Clerks must verify POs, supplier details, and payment authorization separately outside this tool. |
+| 10 | What authentication, audit logging, and retention controls are required? | None implemented yet. Review confirmation is explicitly labeled as a **demonstration-only confirmation**, not a legally authorized or audited payment approval. | Production deployment requires SSO, role-based access, immutable audit trails, encryption at rest, and retention policies. |
 
 ## Key Design Boundaries
 
-- **OCR vs. Rule-Based Parsing:** Tesseract OCR uses machine-learning-based optical character recognition to read text from images. Structured field extraction (`src/parser.py`) uses deterministic regex and layout rules — **not** an LLM or generative AI.
-- **No Confidence Fabrication:** The app never invents field-level confidence percentages. When Tesseract runs, it may report an average word-level OCR recognition score (`0–100%`), explicitly labeled as **not** guaranteed field-level accuracy.
-- **Safe Handling of Unknowns:** If line items, subtotal, or tax cannot be extracted, the corresponding arithmetic check is marked **`Not Verified`**, never `Passed`, and the invoice remains in **`Needs Manual Review`**.
-- **Cloud Storage Caveat:** On free cloud hosting (such as Streamlit Community Cloud), local SQLite storage (`data/invoice_register.db`) may reset when the container restarts or sleeps.
+- **OCR vs. Rule-Based Parsing:** Tesseract OCR provides machine-learning-based optical character recognition from images. Structured field extraction (`src/parser.py`) uses deterministic regex and layout heuristics — **not** generative AI or an LLM.
+- **No Confidence Fabrication:** Field-level confidence percentages are never invented. When Tesseract runs, it may report an average word-level recognition score (`0–100%`), explicitly labeled as **not** guaranteed field-level accuracy.
+- **Safe Handling of Unknowns:** If line items, subtotal, tax, or currency cannot be verified, the corresponding check is marked **`Not verified`**, never `Passed`, and the invoice remains in **`Manual Review Required`**.
+- **Sample Register Disclaimer:** Duplicate detection uses a **local synthetic SQLite demonstration register** (`data/invoice_register.db`, seeded from `data/sample_register.json`). It does **not** represent the council's real payment database, and free cloud hosting may reset local SQLite storage on restart.

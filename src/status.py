@@ -1,4 +1,4 @@
-"""Status determination helpers for InvoiceGuard AI.
+"""Status determination helpers for ClearLedger AI.
 
 Important principle:
 ``CHECKS PASSED`` means automated rules did not detect an error or duplicate.

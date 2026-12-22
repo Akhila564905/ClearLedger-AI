@@ -1,4 +1,4 @@
-"""Data models for InvoiceGuard AI.
+"""Data models for ClearLedger AI.
 
 All monetary values use Python's ``Decimal`` type to avoid floating-point
 rounding errors (e.g., ``0.1 + 0.2 != 0.3``).

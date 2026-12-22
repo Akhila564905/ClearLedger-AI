@@ -1,4 +1,4 @@
-"""Rule-based structured invoice parsing for InvoiceGuard AI.
+"""Rule-based structured invoice parsing for ClearLedger AI.
 
 IMPORTANT:
 This module uses deterministic regular expressions and layout heuristics—NOT

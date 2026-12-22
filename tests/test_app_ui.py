@@ -25,8 +25,8 @@ def test_initial_screen_shows_clear_choices():
     at.run()
     assert not at.exception
     subheaders = [s.value for s in at.subheader]
-    assert "1. Upload Invoice" in subheaders
-    assert "2. Try Demo Invoice" in subheaders
+    assert "Upload Invoice" in subheaders
+    assert "Try Demo Invoice" in subheaders
 
 
 def test_scenario_a_clean_invoice_and_human_review():
@@ -46,8 +46,8 @@ def test_scenario_a_clean_invoice_and_human_review():
 
 def test_scenario_b_duplicate_invoice_warning():
     at = _load_demo("2. Possible Duplicate")
-    assert any("Matches Sample Register Record" in e.value for e in at.error)
-    assert any("demonstration invoice register" in e.value for e in at.error)
+    assert any("Possible Duplicate" in e.value for e in at.error)
+    assert any("sample register" in e.value.lower() for e in at.error)
 
 
 def test_scenario_c_incorrect_total_mismatch():
@@ -62,14 +62,35 @@ def test_scenario_d_missing_invoice_number_edit_and_rerun():
     at = _load_demo("4. Missing Invoice Number")
     inv_input = next(t for t in at.text_input if t.label == "Invoice Number")
     assert inv_input.value == ""
-    # Clerk supplies the missing invoice number and re-runs validation
+    # Clerk supplies the missing invoice number — should show unsaved warning first
     inv_input.set_value("WSD-2026-401").run()
-    apply_btn = next(b for b in at.button if b.label == "Apply Edits & Re-run Checks")
+    assert any("Unsaved changes" in w.value for w in at.warning)
+    apply_btn = next(b for b in at.button if b.label == "Recheck Invoice")
     apply_btn.click().run()
     assert not at.exception
     updated_inv = next(t for t in at.text_input if t.label == "Invoice Number")
     assert updated_inv.value == "WSD-2026-401"
     assert any("clerk correction" in s.value for s in at.success)
+
+
+def test_recheck_invalid_number_warning_persists():
+    at = _load_demo("1. Clean Invoice")
+    sub_input = next(t for t in at.text_input if t.label == "Subtotal")
+    sub_input.set_value("not-a-number").run()
+    recheck_btn = next(b for b in at.button if b.label == "Recheck Invoice")
+    recheck_btn.click().run()
+    assert not at.exception
+    assert any("could not be read as a valid number" in w.value for w in at.warning)
+
+
+def test_recheck_invalid_currency_flagged():
+    at = _load_demo("1. Clean Invoice")
+    cur_input = next(t for t in at.text_input if t.label == "Currency")
+    cur_input.set_value("ZZZ").run()
+    recheck_btn = next(b for b in at.button if b.label == "Recheck Invoice")
+    recheck_btn.click().run()
+    assert not at.exception
+    assert any("Manual Review Required" in m.value for m in at.markdown)
 
 
 def test_scenario_e_scanned_invoice_honest_ocr_handling():
@@ -89,5 +110,5 @@ def test_clear_workspace_button_returns_to_landing():
     reset_btn.click().run()
     assert not at.exception
     subheaders = [s.value for s in at.subheader]
-    assert "1. Upload Invoice" in subheaders
-    assert "2. Try Demo Invoice" in subheaders
+    assert "Upload Invoice" in subheaders
+    assert "Try Demo Invoice" in subheaders

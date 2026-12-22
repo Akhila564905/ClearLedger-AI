@@ -1,4 +1,4 @@
-"""Generate synthetic, entirely fictional test invoices for InvoiceGuard AI.
+"""Generate synthetic, entirely fictional test invoices for ClearLedger AI.
 
 Creates 8 test PDFs in ``data/sample_invoices/`` and an expected-results
 fixture file at ``tests/expected_fixtures.json``.
