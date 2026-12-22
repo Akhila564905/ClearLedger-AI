@@ -154,8 +154,6 @@ I used **eight synthetic cases** to make the intended behavior measurable rather
 | 7. Multiple line items | Item amounts and tax calculations | Checks passed |
 | 8. Bad date and negative line | Invalid date/amount conditions | Manual review required |
 
-## How I checked it works
-
 I focused on testing not only successful extraction but also situations where an invoice could be misleading or unsafe to process.
 
 The prototype was evaluated using eight synthetic test invoices covering normal, duplicate, incomplete, incorrect, and messy invoice scenarios.
