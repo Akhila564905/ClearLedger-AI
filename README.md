@@ -154,31 +154,76 @@ I used **eight synthetic cases** to make the intended behavior measurable rather
 | 7. Multiple line items | Item amounts and tax calculations | Checks passed |
 | 8. Bad date and negative line | Invalid date/amount conditions | Manual review required |
 
-Antigravity reported **49 automated tests passed, 0 failed** across UI and backend tests. These are reported execution results, not an invoice-extraction accuracy percentage. Full observed outputs and checks belong in [VERIFICATION_LOG.md](VERIFICATION_LOG.md).
+## How I checked it works
 
-**An additional real-world check exposed a weakness:** On a personal food-delivery tax invoice, the parser read a section heading as the vendor, missed the invoice number, and misread line-item labels. I treated that as a **failed field extraction** and a reason for manual review. I did **not** include this private invoice in the public repository. This shows why a rule-based parser should not be trusted on arbitrary layouts without further testing.
+I focused on testing not only successful extraction but also situations where an invoice could be misleading or unsafe to process.
 
-**Known unverified area:** The Tesseract executable was not installed during local tests, so reliable scanned-document OCR has **not** been demonstrated locally. I do not claim otherwise.
+The prototype was evaluated using eight synthetic test invoices covering normal, duplicate, incomplete, incorrect, and messy invoice scenarios.
+
+The automated test suite reported **49 successful tests and zero failures** across the application logic, validation rules, duplicate detection, and interface workflows.
+
+Detailed results are documented in [VERIFICATION_LOG.md](VERIFICATION_LOG.md).
+
+### Beyond Prepared Test Data
+
+I also tested the application with a real-world food-delivery tax invoice to examine how it handled an unfamiliar layout.
+
+This revealed important limitations:
+- A section heading was incorrectly identified as the vendor.
+- The invoice number was not extracted.
+- Some line-item descriptions were misinterpreted.
+
+Rather than treating these results as successful, I identified them as extraction errors requiring human verification.
+
+This reinforced an important engineering lesson: **Passing predefined tests does not guarantee reliable performance on unfamiliar documents.**
+
+The original personal invoice was excluded from the public repository.
+
+### Known Limitation
+
+Scanned-document OCR could not be fully verified locally because the Tesseract executable was unavailable. I have documented this limitation rather than claiming unsupported accuracy.
 
 ## How I used AI tools
 
-I used **Google Antigravity** to help plan and implement the prototype, inspect code, debug a Streamlit import issue, improve the interface, create automated tests and draft technical documentation. I also used ChatGPT/Microsoft Copilot guidance to think through scope, questions, README organization and how to communicate limitations.
+I approached this challenge by first considering the council's actual problem: preventing incorrect or duplicate payments while keeping financial decisions under human control.
 
-AI-generated work was not treated as automatically correct. I checked reported tests, reviewed the app's visible behavior, tried an invoice outside the synthetic set, and documented what the parser got wrong. I remain responsible for understanding the design and every part I submit.
+My design priorities were:
+- Make uncertain information visible.
+- Detect possible duplicates without automatically rejecting invoices.
+- Explain validation failures clearly.
+- Allow clerks to correct extracted information.
+- Keep review separate from payment approval.
 
-- [AI usage details](AI_USAGE.md)
-- **AI chat transcript/share link:** Include with the challenge submission as separately requested by SmartDocs.
+I used AI tools as development assistants to help translate these requirements into a working prototype.
+
+**Google Antigravity** assisted with implementation, code debugging, interface refinement, automated testing, and technical documentation.
+
+**ChatGPT and Microsoft Copilot** supported discussions about project scope, validation decisions, user experience, and communicating limitations.
+
+I evaluated the implementation through testing and reviewing the application's behavior. When real-world testing exposed extraction errors, I documented them instead of assuming the generated solution was correct.
+
+**My key learning was that AI can accelerate implementation, but understanding the problem, evaluating results, and accepting responsibility for the solution remain essential engineering responsibilities.**
+
+Detailed AI assistance is documented in [AI_USAGE.md](AI_USAGE.md). Relevant conversation transcripts are provided separately.
 
 ## What I'd do next with more time
 
-1. **Prove OCR on real scans:** Install and test Tesseract, plus skewed, low-resolution and multi-page invoices, recording actual field-level results.
-2. **Improve layout generalization:** Better vendor identity and invoice-number detection, multi-column tables, tax breakdown parsing and confidence/uncertainty signals.
-3. **Make duplicates more robust:** Compare against a real authorized payment register, distinguish received/approved/paid status, and investigate near-duplicate invoices without auto-rejection.
-4. **Support audit-ready review:** Authentication, role permissions, correction history, immutable review records and a persistent database.
-5. **Extend integration carefully:** Read-only purchase-order, delivery-receipt and supplier-master matching before any real payment workflow is considered.
+1. **Improve real-world extraction:** Strengthen the parser for different invoice layouts, vendor formats, item descriptions, and tax structures.
 
-## Demo: [3–5 minute video walkthrough](https://drive.google.com/file/d/1tY-ZqPLygNsRyhjn-F564q1AWiKA5zAX/view?usp=sharing)
+2. **Verify scanned invoices:** Test OCR against low-quality, rotated, and multi-page documents, recording actual extraction accuracy.
 
-**[Watch ClearLedger AI: demo walkthrough](https://drive.google.com/file/d/1tY-ZqPLygNsRyhjn-F564q1AWiKA5zAX/view?usp=sharing)**
+3. **Strengthen duplicate detection:** Compare invoices against an authorized payment register and distinguish submitted, approved, and already-paid records.
 
-The walkthrough is intended to show a clean invoice, a possible duplicate, an arithmetic mismatch, manual correction/rechecking, and why **human confirmation is required even if automated checks pass**. For detailed limitations and every test's evidence, see [VERIFICATION_LOG.md](VERIFICATION_LOG.md).
+4. **Make reviews auditable:** Add authenticated users, correction histories, reviewer identities, and permanent audit records.
+
+5. **Extend financial verification:** Introduce purchase-order matching, supplier verification, and delivery-receipt checks while retaining human authorization.
+
+## Demo: 3–5 minute video walkthrough
+
+The demonstration covers invoice extraction, validation, possible duplicate identification, arithmetic inconsistencies, and human review.
+
+It highlights the main principle behind ClearLedger AI:
+
+**Automated checks support decisions. They never replace human accountability.**
+
+The video link is provided at the beginning of this README.
