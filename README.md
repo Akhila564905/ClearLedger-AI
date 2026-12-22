@@ -7,7 +7,7 @@
 > **Core idea:** An invoice that looks readable is not necessarily an invoice that is safe to pay. ClearLedger AI turns extracted information into **explainable checks and a human review decision**, not automatic payment approval.
 
 **Challenge:** SmartDocs | Associate Developer, Early Careers  
-**Built by:** Akula Akhila  
+**Built by:** Akhila Akula  
 **Demo video:** [Watch the ClearLedger AI walkthrough](https://drive.google.com/file/d/1tY-ZqPLygNsRyhjn-F564q1AWiKA5zAX/view?usp=sharing)
 
 ## The problem, in my words
